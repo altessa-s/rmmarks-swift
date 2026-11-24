@@ -214,9 +214,15 @@ public enum MarkedText {
     /// Whether two boxes stand within a line of each other and overlap
     /// sideways — the rule for belonging to one block, asked in a way that
     /// does not care which of the two is the lower.
+    ///
+    /// A zero-height passage has no gap of its own, so a block it touches
+    /// at that height is an overlap, not a miss. Without that tie the same
+    /// two passages group differently when their order is reversed.
+    /// Positive heights keep the strict gap test.
     private static func near(_ box: PageBox, _ other: PageBox, gap: Double) -> Bool {
         let apart = max(box.y0 - other.y1, other.y0 - box.y1)
-        return apart < gap && box.x0 < other.x1 && other.x0 < box.x1
+        let meets = apart < gap || (gap == 0 && apart == 0)
+        return meets && box.x0 < other.x1 && other.x0 < box.x1
     }
 
     /// The same, for a caller holding a reading rather than an engine's

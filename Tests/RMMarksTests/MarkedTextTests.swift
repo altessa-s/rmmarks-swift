@@ -236,6 +236,26 @@ func blocksInReadingOrder() {
     #expect(MarkedText.blocks(of: page).map(\.y0) == [0.2, 0.8])
 }
 
+@Test("A zero-height passage joins the block it touches in either order")
+func zeroHeightPassageJoinsEitherOrder() {
+    let flat = MarkedPassage(text: "line", band: 0, place: box(0.2, 0.7, 0.5, 0.5))
+    let taller = MarkedPassage(text: "text", band: 1, place: box(0.2, 0.7, 0.5, 0.6))
+    for page in [[flat, taller], [taller, flat]] {
+        let blocks = MarkedText.blocks(of: page)
+        #expect(blocks.count == 1)
+        #expect(blocks.first == box(0.2, 0.7, 0.5, 0.6))
+    }
+}
+
+@Test("Two identical zero-height passages are one block")
+func identicalZeroHeightPassagesAreOneBlock() {
+    let flat = MarkedPassage(text: "line", band: 0, place: box(0.2, 0.7, 0.5, 0.5))
+    let same = MarkedPassage(text: "line", band: 1, place: flat.place)
+    let blocks = MarkedText.blocks(of: [flat, same])
+    #expect(blocks.count == 1)
+    #expect(blocks.first == flat.place)
+}
+
 @Test("A line read in a stack belongs to the strip its middle stands in")
 func linesComeBackThroughTheirStrip() throws {
     // Two strips with a rule of blank between them, and each cut from a
