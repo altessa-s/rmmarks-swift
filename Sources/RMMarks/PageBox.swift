@@ -33,6 +33,34 @@ public struct PageBox: Sendable, Hashable, Codable {
         self.y1 = y1
     }
 
+    // Keep off-page and zero-size boxes. Both have meaningful positions.
+    var isOrderedAndFinite: Bool {
+        x0.isFinite && x1.isFinite && y0.isFinite && y1.isFinite && x0 <= x1 && y0 <= y1
+    }
+
+    var middleY: Double {
+        let sum = y0 + y1
+        return sum.isFinite ? sum / 2 : y0 / 2 + y1 / 2
+    }
+
+    func height(times factor: Double) -> Double {
+        let height = y1 - y0
+        return height.isFinite ? height * factor : (y1 / 2 - y0 / 2) * (2 * factor)
+    }
+
+    /// Fraction of this box's width covered by the other box.
+    func horizontalCoverage(by other: PageBox) -> Double {
+        let start = max(x0, other.x0)
+        let end = min(x1, other.x1)
+        guard end > start else { return 0 }
+
+        let width = x1 - x0
+        if width.isFinite { return (end - start) / width }
+
+        // Scaling both lengths preserves their ratio when the width overflows.
+        return (end / 2 - start / 2) / (x1 / 2 - x0 / 2)
+    }
+
     /// The same box the other way about: this box of a page, as
     /// fractions of a picture cut from that page at `frame`.
     ///
@@ -46,13 +74,20 @@ public struct PageBox: Sendable, Hashable, Codable {
     /// `within` has no such guard because multiplying by nothing is an
     /// answer — a box within a frame of no size stands at its corner.
     public func inside(_ frame: PageBox) -> PageBox {
-        let width = frame.x1 - frame.x0
-        let height = frame.y1 - frame.y0
-        guard width > 0, height > 0 else { return self }
+        guard frame.x1 > frame.x0, frame.y1 > frame.y0 else { return self }
         return PageBox(
-            x0: (x0 - frame.x0) / width, y0: (y0 - frame.y0) / height,
-            x1: (x1 - frame.x0) / width, y1: (y1 - frame.y0) / height
+            x0: fraction(x0, from: frame.x0, to: frame.x1), y0: fraction(y0, from: frame.y0, to: frame.y1),
+            x1: fraction(x1, from: frame.x0, to: frame.x1), y1: fraction(y1, from: frame.y0, to: frame.y1)
         )
+    }
+
+    private func fraction(_ point: Double, from start: Double, to end: Double) -> Double {
+        let distance = point - start
+        let width = end - start
+        if distance.isFinite && width.isFinite { return distance / width }
+
+        // The fraction can still fit even if one of the differences does not.
+        return (point / 2 - start / 2) / (end / 2 - start / 2)
     }
 
     /// This box, read inside a picture that is itself a piece of a
@@ -63,11 +98,31 @@ public struct PageBox: Sendable, Hashable, Codable {
     /// to one page is a multiplication, and it belongs beside the type
     /// that states what a box is counted from.
     public func within(_ frame: PageBox) -> PageBox {
-        let width = frame.x1 - frame.x0
-        let height = frame.y1 - frame.y0
-        return PageBox(
-            x0: frame.x0 + x0 * width, y0: frame.y0 + y0 * height,
-            x1: frame.x0 + x1 * width, y1: frame.y0 + y1 * height
+        PageBox(
+            x0: coordinate(x0, from: frame.x0, to: frame.x1), y0: coordinate(y0, from: frame.y0, to: frame.y1),
+            x1: coordinate(x1, from: frame.x0, to: frame.x1), y1: coordinate(y1, from: frame.y0, to: frame.y1)
         )
+    }
+
+    private func coordinate(_ fraction: Double, from start: Double, to end: Double) -> Double {
+        // Both endpoints must participate in IEEE arithmetic when either is non-finite.
+        guard start.isFinite, end.isFinite else {
+            return start + fraction * (end - start)
+        }
+
+        // Adding the extent back to a much larger origin can round away the far edge.
+        if fraction == 0 { return start }
+        if fraction == 1 { return end }
+
+        let width = end - start
+        if width.isFinite {
+            let offset = fraction * width
+            return offset.isFinite ? start + offset : start.addingProduct(fraction, width)
+        }
+
+        // Anchor at the nearer end to keep both the endpoint and the scaled offset representable.
+        let halfWidth = end / 2 - start / 2
+        if fraction <= 0.5 { return (start / 2).addingProduct(fraction, halfWidth) * 2 }
+        return (end / 2).addingProduct(fraction - 1, halfWidth) * 2
     }
 }
