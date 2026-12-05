@@ -66,7 +66,7 @@ side for the reason above: it is the one thing that needs both vocabularies.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.0"),
+    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.1"),
 ],
 targets: [
     .target(
@@ -89,8 +89,8 @@ Scripts/build-xcframework.sh                        # -> build/RMMarks.xcframewo
 sources once more as a framework target, because SwiftPM cannot produce a
 framework — archiving its library product leaves a bare `.o`. The script
 generates that project with XcodeGen, archives it for macOS (arm64 and
-x86_64), checks that what came out is a dynamic framework of both slices, and
-wraps it.
+x86_64), iOS (arm64) and the iOS Simulator (arm64 and x86_64), checks that each
+is a dynamic framework with every slice it should have, and wraps them.
 
 ## Releasing
 
