@@ -21,11 +21,16 @@
 /// back empty when the page plainly has words on it is worth suspecting
 /// here first.
 public struct PageBox: Sendable, Hashable, Codable {
+    /// The left edge, as a fraction of the page width.
     public let x0: Double
+    /// The top edge, as a fraction of the page height.
     public let y0: Double
+    /// The right edge, as a fraction of the page width.
     public let x1: Double
+    /// The bottom edge, as a fraction of the page height.
     public let y1: Double
 
+    /// Creates a box from its near and far corners; the values are not checked.
     public init(x0: Double, y0: Double, x1: Double, y1: Double) {
         self.x0 = x0
         self.y0 = y0
@@ -33,16 +38,19 @@ public struct PageBox: Sendable, Hashable, Codable {
         self.y1 = y1
     }
 
-    // Keep off-page and zero-size boxes. Both have meaningful positions.
+    /// Whether the box is finite and has its corners in order. Off-page and
+    /// zero-size boxes pass, since both have meaningful positions.
     var isOrderedAndFinite: Bool {
         x0.isFinite && x1.isFinite && y0.isFinite && y1.isFinite && x0 <= x1 && y0 <= y1
     }
 
+    /// The vertical centre, computed so that an overflowing sum cannot make it infinite.
     var middleY: Double {
         let sum = y0 + y1
         return sum.isFinite ? sum / 2 : y0 / 2 + y1 / 2
     }
 
+    /// The box height scaled by `factor`, without overflowing for very tall boxes.
     func height(times factor: Double) -> Double {
         let height = y1 - y0
         return height.isFinite ? height * factor : (y1 / 2 - y0 / 2) * (2 * factor)
@@ -52,9 +60,11 @@ public struct PageBox: Sendable, Hashable, Codable {
     func horizontalCoverage(by other: PageBox) -> Double {
         let start = max(x0, other.x0)
         let end = min(x1, other.x1)
+
         guard end > start else { return 0 }
 
         let width = x1 - x0
+
         if width.isFinite { return (end - start) / width }
 
         // Scaling both lengths preserves their ratio when the width overflows.
@@ -75,15 +85,18 @@ public struct PageBox: Sendable, Hashable, Codable {
     /// answer — a box within a frame of no size stands at its corner.
     public func inside(_ frame: PageBox) -> PageBox {
         guard frame.x1 > frame.x0, frame.y1 > frame.y0 else { return self }
+
         return PageBox(
             x0: fraction(x0, from: frame.x0, to: frame.x1), y0: fraction(y0, from: frame.y0, to: frame.y1),
             x1: fraction(x1, from: frame.x0, to: frame.x1), y1: fraction(y1, from: frame.y0, to: frame.y1)
         )
     }
 
+    /// Where `point` lies between `start` and `end`, as a fraction, tolerating non-finite spans.
     private func fraction(_ point: Double, from start: Double, to end: Double) -> Double {
         let distance = point - start
         let width = end - start
+
         if distance.isFinite && width.isFinite { return distance / width }
 
         // The fraction can still fit even if one of the differences does not.
@@ -104,6 +117,7 @@ public struct PageBox: Sendable, Hashable, Codable {
         )
     }
 
+    /// The coordinate at `fraction` of the way from `start` to `end`, tolerating non-finite ends.
     private func coordinate(_ fraction: Double, from start: Double, to end: Double) -> Double {
         // Both endpoints must participate in IEEE arithmetic when either is non-finite.
         guard start.isFinite, end.isFinite else {
@@ -112,9 +126,11 @@ public struct PageBox: Sendable, Hashable, Codable {
 
         // Adding the extent back to a much larger origin can round away the far edge.
         if fraction == 0 { return start }
+
         if fraction == 1 { return end }
 
         let width = end - start
+
         if width.isFinite {
             let offset = fraction * width
             return offset.isFinite ? start + offset : start.addingProduct(fraction, width)
@@ -122,7 +138,9 @@ public struct PageBox: Sendable, Hashable, Codable {
 
         // Anchor at the nearer end to keep both the endpoint and the scaled offset representable.
         let halfWidth = end / 2 - start / 2
+
         if fraction <= 0.5 { return (start / 2).addingProduct(fraction, halfWidth) * 2 }
+
         return (end / 2).addingProduct(fraction - 1, halfWidth) * 2
     }
 }

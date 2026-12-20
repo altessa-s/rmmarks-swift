@@ -41,6 +41,7 @@ public struct MarkedPassage: Sendable, Hashable {
     /// is nearly always.
     public let again: [Int]
 
+    /// Creates a passage from its reading, the band that found it, and where it stands.
     public init(
         text: String, band: Int, place: PageBox, second: String? = nil, again: [Int] = []
     ) {

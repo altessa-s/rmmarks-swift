@@ -13,11 +13,13 @@
 /// that word is worth having while the question is being answered, and
 /// only then.
 public struct PlacedText: Sendable, Hashable {
+    /// The word or words the engine read.
     public let text: String
     /// As fractions of the page, origin at the top left — the same shape
     /// and the same corner as a line's box and a picture's.
     public let box: PageBox
 
+    /// Creates a placed piece of text from its words and its box.
     public init(text: String, box: PageBox) {
         self.text = text
         self.box = box

@@ -33,6 +33,7 @@ public struct MarkBand: Sendable, Hashable, Codable {
     /// not taken from an item, or was stored without one.
     public let item: String?
 
+    /// Creates a band over `box`, painted `color`, optionally tied to the page item it came from.
     public init(box: PageBox, color: UInt32, item: String? = nil) {
         self.box = box
         self.color = color

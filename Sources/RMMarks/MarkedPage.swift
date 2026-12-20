@@ -20,6 +20,7 @@ public struct MarkedPage: Sendable, Hashable {
     /// its own: a page of a PDF nobody wrote on.
     public let pageID: String?
 
+    /// Creates a page of marks; `pageID` is `nil` for a page with no marks file of its own.
     public init(bands: [MarkBand] = [], highlights: [MarkedHighlight] = [], pageID: String? = nil) {
         self.bands = bands
         self.highlights = highlights

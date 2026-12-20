@@ -13,11 +13,13 @@
 /// A line, not a word: engines agree about lines and disagree about what a
 /// word is, and a line is the unit a reader selects by anyway.
 public struct RecognizedLine: Sendable, Hashable, Codable {
+    /// The text the engine read on this line.
     public let text: String
     /// Where the line stood, as fractions of the page, origin at the top
     /// left — the same shape and the same corner as a picture's box.
     public let box: PageBox
 
+    /// Creates a line from its text and its box.
     public init(text: String, box: PageBox) {
         self.text = text
         self.box = box
