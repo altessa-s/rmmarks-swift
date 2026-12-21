@@ -139,6 +139,17 @@ public enum MarkedText {
         }
 
         // Band indices refer to the supplied order, so attach repeats before sorting.
+        return repeatedPassages(passages, again: again).sorted {
+            ($0.place.y0, $0.place.x0, $0.band) < ($1.place.y0, $1.place.x0, $1.band)
+        }
+    }
+
+    /// The passages with each one's repeats written on it: `again` maps
+    /// the position of a passage in `passages` to the bands that marked
+    /// the same pieces after it did, in the order they were drawn.
+    private static func repeatedPassages(_ passages: [MarkedPassage], again: [Int: [Int]]) -> [MarkedPassage] {
+        var passages = passages
+
         for (spot, repeats) in again {
             let passage = passages[spot]
             passages[spot] = MarkedPassage(
@@ -147,7 +158,6 @@ public enum MarkedText {
             )
         }
 
-        passages.sort { ($0.place.y0, $0.place.x0, $0.band) < ($1.place.y0, $1.place.x0, $1.band) }
         return passages
     }
 
@@ -160,7 +170,7 @@ public enum MarkedText {
         var words: [String] = []
         var place: PageBox?
 
-        for (number, line) in lines.enumerated() where covers(band, middleOf: line.span) {
+        for (number, line) in lines.enumerated() where band.covers(middleOf: line.span, slack: pastTheMiddle) {
             let found = pieces(of: line.pieces, under: band, line: line.span)
 
             guard !found.isEmpty else { continue }
@@ -170,7 +180,7 @@ public enum MarkedText {
             for index in found {
                 let piece = line.pieces[index]
                 words.append(piece.text)
-                place = place.map { union($0, piece.box) } ?? piece.box
+                place = place.map { $0.union(piece.box) } ?? piece.box
             }
         }
 
@@ -222,9 +232,9 @@ public enum MarkedText {
                 previousCount = active.count
                 active.removeAll { block in
 
-                    guard near(grown, block, gap: gap) else { return false }
+                    guard grown.isNear(block, gap: gap) else { return false }
 
-                    grown = union(grown, block)
+                    grown = grown.union(block)
                     return true
                 }
             } while active.count < previousCount
@@ -236,20 +246,6 @@ public enum MarkedText {
         return finished.sorted { ($0.y0, $0.x0) < ($1.y0, $1.x0) }
     }
 
-    /// Whether two boxes stand within a line of each other and overlap
-    /// sideways — the rule for belonging to one block, asked in a way that
-    /// does not care which of the two is the lower.
-    ///
-    /// A zero-height passage has no gap of its own, so a block it touches
-    /// at that height is an overlap, not a miss. Without that tie the same
-    /// two passages group differently when their order is reversed.
-    /// Positive heights keep the strict gap test.
-    private static func near(_ box: PageBox, _ other: PageBox, gap: Double) -> Bool {
-        let apart = max(box.y0 - other.y1, other.y0 - box.y1)
-        let meets = apart < gap || (gap == 0 && apart == 0)
-        return meets && box.x0 < other.x1 && other.x0 < box.x1
-    }
-
     /// The same, for a caller holding a reading rather than an engine's
     /// finer answer: every line is one piece, so a band over any part of a
     /// line hands back the line.
@@ -257,9 +253,8 @@ public enum MarkedText {
         bands: [PageBox],
         reading lines: [RecognizedLine]
     ) -> [MarkedPassage] {
-        guard !bands.isEmpty else { return [] }
-
-        return passages(bands: bands, lines: lines.map { [PlacedText($0)] })
+        // The empty-bands guard is the one in `passages(bands:lines:alone:)`.
+        passages(bands: bands, lines: lines.map { [PlacedText($0)] })
     }
 
     /// The words read in a stacked picture, brought back onto the page
@@ -341,13 +336,6 @@ public enum MarkedText {
         return cut[low]
     }
 
-    /// Whether the band covers the middle of the line, give or take.
-    private static func covers(_ band: PageBox, middleOf line: PageBox) -> Bool {
-        let slack = line.height(times: pastTheMiddle)
-        let middle = line.middleY
-        return band.y0 - slack <= middle && middle <= band.y1 + slack
-    }
-
     /// Which pieces of the line the band takes: all of them where it runs
     /// along the line, otherwise the ones it covers by half their width,
     /// otherwise the ones it touches at all — and none where it touches
@@ -417,15 +405,7 @@ public enum MarkedText {
 
             guard let first = pieces.first else { return nil }
 
-            span = pieces.dropFirst().reduce(first.box) { union($0, $1.box) }
+            span = pieces.dropFirst().reduce(first.box) { $0.union($1.box) }
         }
-    }
-
-    /// The smallest box holding both.
-    private static func union(_ box: PageBox, _ other: PageBox) -> PageBox {
-        PageBox(
-            x0: min(box.x0, other.x0), y0: min(box.y0, other.y0),
-            x1: max(box.x1, other.x1), y1: max(box.y1, other.y1)
-        )
     }
 }

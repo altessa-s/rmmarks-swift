@@ -56,6 +56,37 @@ public struct PageBox: Sendable, Hashable, Codable {
         return height.isFinite ? height * factor : (y1 / 2 - y0 / 2) * (2 * factor)
     }
 
+    /// The smallest box holding both this box and `other`.
+    func union(_ other: PageBox) -> PageBox {
+        PageBox(
+            x0: min(x0, other.x0), y0: min(y0, other.y0),
+            x1: max(x1, other.x1), y1: max(y1, other.y1)
+        )
+    }
+
+    /// Whether this box and `other` stand within `gap` of each other
+    /// vertically and overlap sideways — the rule for belonging to one
+    /// block, asked in a way that does not care which of the two is the
+    /// lower.
+    ///
+    /// A zero-height passage has no gap of its own, so a block it touches
+    /// at that height is an overlap, not a miss. Without that tie the same
+    /// two passages group differently when their order is reversed.
+    /// Positive heights keep the strict gap test.
+    func isNear(_ other: PageBox, gap: Double) -> Bool {
+        let apart = max(y0 - other.y1, other.y0 - y1)
+        let meets = apart < gap || (gap == 0 && apart == 0)
+        return meets && x0 < other.x1 && other.x0 < x1
+    }
+
+    /// Whether this box, read as a band, covers the vertical middle of
+    /// `line`, allowing it to stop short by `slack` times the line's height.
+    func covers(middleOf line: PageBox, slack: Double) -> Bool {
+        let tolerance = line.height(times: slack)
+        let middle = line.middleY
+        return y0 - tolerance <= middle && middle <= y1 + tolerance
+    }
+
     /// Fraction of this box's width covered by the other box.
     func horizontalCoverage(by other: PageBox) -> Double {
         let start = max(x0, other.x0)
