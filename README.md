@@ -58,7 +58,7 @@ vocabularies.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.1"),
+    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.2"),
 ],
 targets: [
     .target(
