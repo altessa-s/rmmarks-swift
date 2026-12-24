@@ -22,7 +22,7 @@ let package = Package(
     name: "RMMarks",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "RMMarks", targets: ["RMMarks"]),
+        .library(name: "RMMarks", targets: ["RMMarks"])
     ],
     targets: [
         .target(

@@ -10,9 +10,12 @@
 /// to read and nothing to guess. It is a `MarkBand` with the words already
 /// in hand — which is exactly what a reading of the pixels has to work for.
 public struct MarkedHighlight: Sendable, Hashable {
+    /// The words the tablet spelled out under the band.
     public let text: String
+    /// Where the marker went over those words.
     public let band: MarkBand
 
+    /// Creates a highlight from its words and its band.
     public init(text: String, band: MarkBand) {
         self.text = text
         self.band = band

@@ -4,7 +4,7 @@ Where a mark falls on a page, and what stands under it.
 
 A vocabulary and one rule: a box in fractions of a page, a word with a place, a
 marker's band, the strip that band is cut into, and the rule for saying which
-words a band covers. No engine, no drawing, no files. **Depends on nothing.**
+words a band covers. No engine, no drawing, no files. No dependencies.
 
 A standalone Swift package. Consumers link either the sources or the
 `RMMarks.xcframework` a release attaches. For other platforms there is
@@ -16,32 +16,24 @@ Part of **[Slate Drive](https://slatedrive.app)** ([repository](https://github.c
 
 ## Why it exists
 
-Two sides of a wall have to agree on these types, and neither may depend on the
-other.
+A renderer finds a band on a drawn page: only it can say where the coloured
+pixels are. An OCR engine reads words and gives each one a box. Answering "what
+did the user mark?" needs both vocabularies at once, and neither the renderer
+nor the engine may depend on the other.
 
-A renderer finds a band on a drawn page: it is the only thing that can say
-where the coloured pixels actually are. An OCR engine reads words and gives each
-one a box. Answering *"what did the user mark?"* means putting the two together
-— and whatever does that needs both vocabularies at once.
+This package sits below both, so the renderer, the OCR engines, the
+transformers and the index share one vocabulary with no layer beneath them. It
+is not a layer itself: there is nothing to configure, nothing to inject and
+nothing that can fail.
 
-Kept in an application's bottom layer, these types would make the renderer
-depend on the whole domain just to name its own output. Below everything
-instead, the vocabulary is shared by the renderer, the OCR engines, the
-transformers and the index, with no layer beneath any of them.
+## Dependencies
 
-It is not a layer itself. There is nothing here to configure, nothing to inject
-and nothing that can fail.
+None: not a package, and not Foundation either. `Sources/` has no `import`
+line. Trimming the blank off a passage is written out in `MarkedText` rather
+than borrowed from a framework.
 
-## What it depends on
-
-Nothing, and here that is meant literally: not a package of anyone's, and not
-Foundation either. `Sources/` has no `import` line in it at all. Trimming the
-blank off a passage is written out in `MarkedText` rather than borrowed from a
-framework, because one call is not a reason to make every consumer of the
-vocabulary link something to read a box.
-
-Nothing here can fail, so nothing here throws. A box that means nothing
-overlaps nothing, and a band over blank paper answers with no passage.
+Nothing here throws. A box that means nothing overlaps nothing, and a band over
+blank paper answers with no passage.
 
 ## What is in it
 
@@ -57,8 +49,8 @@ overlaps nothing, and a band over blank paper answers with no passage.
 | `MarkedPassage` | What stands under a band: the text, which band, where, the second reading where two disagree, and any further bands that came down on the same words. |
 | `MarkedText` | The rule. Given bands and recognised lines, it says which words each band covers — whole lines, single words, and the cases in between. `blocks` gathers what was marked line after line back into one box. |
 
-`MarkedText` is the only code here, and it is here rather than beside either
-side for the reason above: it is the one thing that needs both vocabularies.
+`MarkedText` is the only code here: it is the one thing that needs both
+vocabularies.
 
 ## Using this package
 
@@ -66,7 +58,7 @@ side for the reason above: it is the one thing that needs both vocabularies.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.0"),
+    .package(url: "https://github.com/altessa-s/rmmarks-swift.git", from: "1.0.2"),
 ],
 targets: [
     .target(
@@ -86,11 +78,11 @@ Scripts/build-xcframework.sh                        # -> build/RMMarks.xcframewo
 ```
 
 `Package.swift` is the real project; `project.yml` beside it declares the same
-sources once more as a framework target, because SwiftPM cannot produce a
-framework — archiving its library product leaves a bare `.o`. The script
+sources as a framework target, because archiving a SwiftPM library product
+leaves a bare `.o`. The script
 generates that project with XcodeGen, archives it for macOS (arm64 and
-x86_64), checks that what came out is a dynamic framework of both slices, and
-wraps it.
+x86_64), iOS (arm64) and the iOS Simulator (arm64 and x86_64), checks that each
+is a dynamic framework with every slice it should have, and wraps them.
 
 ## Releasing
 
@@ -101,8 +93,7 @@ git tag 1.2.0
 git push origin 1.2.0
 ```
 
-The tag runs the tests first — a release is the one artefact nobody re-reads, it is linked — then builds the framework, zips it with `ditto` (an
-`.xcframework` is a bundle of symlinks, and a plain `zip` unpacks into something Xcode declines), and publishes it with the lines a consumer pastes:
+The tag runs the tests, builds the framework, zips it with `ditto` (a plain `zip` mangles the symlinks in an `.xcframework`), and publishes it with the lines a consumer pastes:
 
 ```swift
 .binaryTarget(
@@ -112,11 +103,9 @@ The tag runs the tests first — a release is the one artefact nobody re-reads, 
 )
 ```
 
-The checksum is computed in the same step from the very bytes that are uploaded, which is the reason this is a workflow and nothing anybody does by
-hand: a remote binary target resolves by `url` **and** `checksum`, and one worked out on somebody's laptop is a checksum of what was on that laptop.
+The checksum is computed in the same step from the bytes that are uploaded: a remote binary target resolves by `url` and `checksum`, so a checksum worked out locally would not match the upload.
 
-The tag is also the version the framework declares. `project.yml` carries 0.0.0 — a number that says only "not a release" — and the release overrides
-it: a framework in a 1.2.0 release that calls itself anything else is a discrepancy nothing would report. To reproduce a release build locally:
+The tag is also the version the framework declares. `project.yml` carries 0.0.0, meaning "not a release", and the release overrides it. To reproduce a release build locally:
 
 ```sh
 RMMARKS_VERSION=1.2.0 Scripts/build-xcframework.sh

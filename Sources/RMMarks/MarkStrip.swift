@@ -17,6 +17,7 @@ public struct MarkStrip: Sendable, Hashable {
     /// Where that piece stands in the stacked picture.
     public let inSheet: PageBox
 
+    /// Creates a strip from its place on the page and its place in the stacked picture.
     public init(onPage: PageBox, inSheet: PageBox) {
         self.onPage = onPage
         self.inSheet = inSheet
