@@ -2,6 +2,8 @@
 // Use of this source code is governed by an MIT-style license that can be
 // found in the LICENSE file.
 
+internal import CRMMarks
+
 /// What stands under the bands of a marker: arithmetic over two lists of
 /// boxes, and nothing else.
 ///
@@ -34,20 +36,20 @@ public enum MarkedText {
     /// to stay small: the second stroke of a two-line heading, reaching up
     /// at the first line, comes within nine hundredths of that line's
     /// height of a middle it does *not* mark.
-    static let pastTheMiddle = 0.05
+    static let pastTheMiddle = RMM_PAST_THE_MIDDLE
 
     /// From how much of a line's width a band takes the line entire.
     ///
     /// A drag along a line overshoots its last word about as often as it
     /// stops a letter short, and word boxes leave gaps between them. Below
     /// this the band is read as pointing at particular words.
-    static let wholeLine = 0.85
+    static let wholeLine = RMM_WHOLE_LINE
 
     /// How much of a piece's width a band must cover to take it.
     ///
     /// Half: a band that stops in the middle of a word was aimed at that
     /// word, and one that clips its first letters on the way past was not.
-    static let leastWidth = 0.5
+    static let leastWidth = RMM_LEAST_WIDTH
 
     /// How much of the narrower of the two — the band or the piece — they
     /// must share for the band to be over the piece at all.
@@ -59,7 +61,7 @@ public enum MarkedText {
     /// because the question is different at each end: a short band over a
     /// long line spends all of itself on it, and a long band over a short
     /// word covers the word entire.
-    static let leastTouch = 0.2
+    static let leastTouch = RMM_LEAST_TOUCH
 
     /// How far below one passage the next may begin and still stand in the
     /// same block, as a share of the first passage's own height.
@@ -68,7 +70,7 @@ public enum MarkedText {
     /// rather than as a distance down the page, because the gap that joins
     /// two lines of a heading is the gap that separates two paragraphs of
     /// small print, and a fixed number cannot be both.
-    static let withinALine = 0.75
+    static let withinALine = RMM_WITHIN_A_LINE
 
     /// The passages the bands cover, in reading order.
     ///
@@ -98,96 +100,30 @@ public enum MarkedText {
     ) -> [MarkedPassage] {
         guard !bands.isEmpty else { return [] }
 
-        let page = lines.compactMap(TextLine.init)
-        var passages: [MarkedPassage] = []
-        // Where what an earlier band already took now stands. A second drag
-        // along a line the reader had already marked is one passage, not
-        // two — it is named on the passage it repeats rather than dropped,
-        // because the band it came from is the only way back to its colour.
-        // Only the page's reading is counted here: the pieces of a cut are
-        // numbered within that one cut, so two bands' numbers say nothing
-        // about each other.
-        var taken: [[[Int]]: Int] = [:]
-        var again: [Int: [Int]] = [:]
-
-        for (index, band) in bands.enumerated() {
-            guard band.isOrderedAndFinite else { continue }
-
-            let onPage = mark(band, in: page)
-
-            if let onPage, let first = taken[onPage.pieces] {
-                again[first, default: []].append(index)
-                continue
-            }
-
-            let aside = alone[index].flatMap { mark(band, in: $0.compactMap(TextLine.init)) }
-
-            guard let quoted = onPage ?? aside else { continue }
-
-            let other = onPage == nil ? nil : aside?.text
-
-            if let onPage { taken[onPage.pieces] = passages.count }
-
-            passages.append(
-                MarkedPassage(
-                    text: quoted.text,
-                    band: index,
-                    place: quoted.place,
-                    second: other == quoted.text ? nil : other
+        let keys = alone.keys.sorted()
+        let groups = CLineGroups([lines] + keys.map { alone[$0] ?? [] })
+        defer { groups.deallocate() }
+        let readings = keys.indices.map { index in
+            rmm_band_reading(
+                band: keys[index], lines: groups.lines(of: index + 1), line_count: groups.count(of: index + 1)
+            )
+        }
+        let boxes = bands.map(\.c)
+        var result: UnsafeMutablePointer<rmm_passages>?
+        let status = boxes.withUnsafeBufferPointer { boxes in
+            readings.withUnsafeBufferPointer { readings in
+                rmm_text_passages(
+                    boxes.baseAddress, boxes.count, groups.lines(of: 0), groups.count(of: 0),
+                    readings.baseAddress, readings.count, &result, nil
                 )
-            )
-        }
-
-        // Band indices refer to the supplied order, so attach repeats before sorting.
-        return repeatedPassages(passages, again: again).sorted {
-            ($0.place.y0, $0.place.x0, $0.band) < ($1.place.y0, $1.place.x0, $1.band)
-        }
-    }
-
-    /// The passages with each one's repeats written on it: `again` maps
-    /// the position of a passage in `passages` to the bands that marked
-    /// the same pieces after it did, in the order they were drawn.
-    private static func repeatedPassages(_ passages: [MarkedPassage], again: [Int: [Int]]) -> [MarkedPassage] {
-        var passages = passages
-
-        for (spot, repeats) in again {
-            let passage = passages[spot]
-            passages[spot] = MarkedPassage(
-                text: passage.text, band: passage.band, place: passage.place,
-                second: passage.second, again: repeats
-            )
-        }
-
-        return passages
-    }
-
-    /// What one band covers in one reading: the pieces it keeps, their
-    /// words in reading order, and where those words stand.
-    private static func mark(
-        _ band: PageBox, in lines: [TextLine]
-    ) -> (pieces: [[Int]], text: String, place: PageBox)? {
-        var kept: [[Int]] = []
-        var words: [String] = []
-        var place: PageBox?
-
-        for (number, line) in lines.enumerated() where band.covers(middleOf: line.span, slack: pastTheMiddle) {
-            let found = pieces(of: line.pieces, under: band, line: line.span)
-
-            guard !found.isEmpty else { continue }
-
-            kept.append([number] + found)
-
-            for index in found {
-                let piece = line.pieces[index]
-                words.append(piece.text)
-                place = place.map { $0.union(piece.box) } ?? piece.box
             }
         }
 
-        guard let place else { return nil }
+        guard status == RMM_OK, let result else { return [] }
 
-        let text = String(trimmed(words.joined(separator: " ")[...]))
-        return text.isEmpty ? nil : (kept, text, place)
+        defer { rmm_passages_free(result) }
+        let passages = result.pointee
+        return (0..<passages.count).map { MarkedPassage(passages.items[$0]) }
     }
 
     /// The passages gathered into blocks: what was marked line after line
@@ -208,42 +144,20 @@ public enum MarkedText {
     /// the marked text drawn twice — and which two depends on the order the
     /// passages happened to arrive in.
     public static func blocks(of passages: [MarkedPassage]) -> [PageBox] {
-        var boxes = passages.compactMap { $0.place.isOrderedAndFinite ? $0.place : nil }
-        boxes.sort { $0.y0 < $1.y0 }
-        let maxGap = boxes.reduce(0) { max($0, $1.height(times: withinALine)) }
-        var finished: [PageBox] = []
-        var active: [PageBox] = []
-        var bottom = -Double.infinity
-
-        for box in boxes {
-            // Later tops only move down. No later passage can bridge a gap wider than maxGap.
-            if box.y0 - bottom > maxGap {
-                finished.append(contentsOf: active)
-                active.removeAll(keepingCapacity: true)
-            }
-
-            bottom = max(bottom, box.y1)
-
-            var grown = box
-            let gap = box.height(times: withinALine)
-            var previousCount: Int
-
-            repeat {
-                previousCount = active.count
-                active.removeAll { block in
-
-                    guard grown.isNear(block, gap: gap) else { return false }
-
-                    grown = grown.union(block)
-                    return true
-                }
-            } while active.count < previousCount
-
-            active.append(grown)
+        let places = passages.map { passage in
+            rmm_marked_passage(
+                text: rmm_str(), band: passage.band, place: passage.place.c,
+                second: rmm_str(), again: nil, again_count: 0
+            )
         }
+        var result: UnsafeMutablePointer<rmm_blocks>?
+        let status = places.withUnsafeBufferPointer { rmm_text_blocks($0.baseAddress, $0.count, &result, nil) }
 
-        finished.append(contentsOf: active)
-        return finished.sorted { ($0.y0, $0.x0) < ($1.y0, $1.x0) }
+        guard status == RMM_OK, let result else { return [] }
+
+        defer { rmm_blocks_free(result) }
+        let blocks = result.pointee
+        return (0..<blocks.count).map { PageBox(blocks.items[$0]) }
     }
 
     /// The same, for a caller holding a reading rather than an engine's
@@ -253,7 +167,6 @@ public enum MarkedText {
         bands: [PageBox],
         reading lines: [RecognizedLine]
     ) -> [MarkedPassage] {
-        // The empty-bands guard is the one in `passages(bands:lines:alone:)`.
         passages(bands: bands, lines: lines.map { [PlacedText($0)] })
     }
 
@@ -279,133 +192,32 @@ public enum MarkedText {
     public static func brought(
         _ lines: [[PlacedText]], through strips: [MarkStrip], under numbered: [Int]
     ) -> [Int: [[PlacedText]]] {
-        var found: [Int: [[PlacedText]]] = [:]
+        guard !lines.isEmpty else { return [:] }
 
-        guard !lines.isEmpty else { return found }
-
-        let cut: [NumberedStrip] = zip(strips, numbered).filter { strip, _ in
-            strip.inSheet.isOrderedAndFinite && strip.onPage.isOrderedAndFinite
-        }
-
-        guard !cut.isEmpty else { return found }
-
-        let stacked = zip(cut, cut.dropFirst()).allSatisfy { upper, lower in
-            upper.strip.inSheet.y1 <= lower.strip.inSheet.y0
-        }
-
-        for pieces in lines {
-            guard let line = TextLine(pieces),
-                let (strip, band) = strip(at: line.span.middleY, in: cut, stacked: stacked)
-            else { continue }
-
-            found[band, default: []].append(
-                line.pieces.map { PlacedText(text: $0.text, box: $0.box.inside(strip.inSheet).within(strip.onPage)) }
-            )
-        }
-
-        return found
-    }
-
-    /// A strip paired with the number of the band it belongs to.
-    private typealias NumberedStrip = (strip: MarkStrip, band: Int)
-
-    /// The numbered strip whose part of the sheet holds `middle`, or `nil` when none does.
-    private static func strip(
-        at middle: Double, in cut: [NumberedStrip], stacked: Bool
-    ) -> NumberedStrip? {
-        guard stacked else {
-            return cut.first { $0.strip.inSheet.y0 <= middle && middle <= $0.strip.inSheet.y1 }
-        }
-
-        // The first bottom at or below the middle wins, including a shared edge.
-        var low = 0
-        var high = cut.count
-
-        while low < high {
-            let mid = low + (high - low) / 2
-
-            if cut[mid].strip.inSheet.y1 < middle {
-                low = mid + 1
-            } else {
-                high = mid
+        let groups = CLineGroups([lines])
+        defer { groups.deallocate() }
+        let cut = strips.map { rmm_mark_strip(on_page: $0.onPage.c, in_sheet: $0.inSheet.c) }
+        var result: UnsafeMutablePointer<rmm_readings>?
+        let status = cut.withUnsafeBufferPointer { cut in
+            numbered.withUnsafeBufferPointer { numbered in
+                rmm_text_brought(
+                    groups.lines(of: 0), groups.count(of: 0), cut.baseAddress, cut.count,
+                    numbered.baseAddress, numbered.count, &result, nil
+                )
             }
         }
 
-        guard low < cut.count, cut[low].strip.inSheet.y0 <= middle else { return nil }
+        guard status == RMM_OK, let result else { return [:] }
 
-        return cut[low]
-    }
+        defer { rmm_readings_free(result) }
+        let readings = result.pointee
+        var found: [Int: [[PlacedText]]] = [:]
 
-    /// Which pieces of the line the band takes: all of them where it runs
-    /// along the line, otherwise the ones it covers by half their width,
-    /// otherwise the ones it touches at all — and none where it touches
-    /// nothing.
-    ///
-    /// The steps down matter as much as the first rule. A caller holding a
-    /// reading out of the cache has one piece for the whole line, and a
-    /// mark over one word of it covers a fifth of that piece: the line is
-    /// the best answer the data holds, and silence would be a worse one.
-    ///
-    /// The last step is a refusal, though, and it is the columns that make
-    /// it one. A band drawn across the right-hand column of a two-column
-    /// page stands at the very height of a line in the left-hand column —
-    /// the vertical alone cannot tell them apart, and every mark would come
-    /// back with the left-hand line beside its own. A line
-    /// the band does not touch at all is not that band's line.
-    private static func pieces(
-        of line: [PlacedText],
-        under band: PageBox,
-        line span: PageBox
-    ) -> [Int] {
-        if span.horizontalCoverage(by: band) >= wholeLine {
-            return Array(line.indices)
+        for index in 0..<readings.count {
+            let reading = readings.items[index]
+            found[reading.band, default: []] += placedLines(reading.lines, count: reading.line_count)
         }
 
-        let covered = line.indices.filter { index in
-            let box = line[index].box
-
-            if box.x0 == box.x1 { return band.x0 <= box.x0 && box.x1 <= band.x1 }
-
-            return box.horizontalCoverage(by: band) >= leastWidth
-        }
-
-        guard covered.isEmpty else { return covered }
-
-        return line.indices.filter { index in
-            let box = line[index].box
-            return band.horizontalCoverage(by: box) >= leastTouch || box.horizontalCoverage(by: band) >= leastTouch
-        }
-    }
-
-    /// The text without the blank it begins or ends with.
-    ///
-    /// Written out rather than taken from Foundation: the whole of this
-    /// package's claim is that it sits below everything and brings nothing
-    /// with it, and one call was not a reason to make every consumer of the
-    /// vocabulary link a framework to read a box.
-    private static func trimmed(_ text: Substring) -> Substring {
-        var text = text.drop(while: \.isWhitespace)
-
-        while let last = text.last, last.isWhitespace { text = text.dropLast() }
-
-        return text
-    }
-
-    /// The words of one line together with the box that spans them.
-    private struct TextLine {
-        /// The line's words, in reading order, with malformed boxes dropped.
-        let pieces: [PlacedText]
-        /// The box that covers every word of the line.
-        let span: PageBox
-
-        /// Measures a line, or returns `nil` when no word of it has a usable box.
-        init?(_ line: [PlacedText]) {
-            // Share the caller's array on ordinary pages. Ignore malformed neighbours before measuring the line.
-            pieces = line.allSatisfy { $0.box.isOrderedAndFinite } ? line : line.filter { $0.box.isOrderedAndFinite }
-
-            guard let first = pieces.first else { return nil }
-
-            span = pieces.dropFirst().reduce(first.box) { $0.union($1.box) }
-        }
+        return found
     }
 }

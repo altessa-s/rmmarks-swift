@@ -1,0 +1,4 @@
+module CRMMarks {
+    header "CRMMarks.h"
+    export *
+}

@@ -25,8 +25,11 @@ let package = Package(
         .library(name: "RMMarks", targets: ["RMMarks"])
     ],
     targets: [
+        // rmmarks-lib, vendored by Scripts/update-clib.sh from a tagged revision.
+        .target(name: "CRMMarks", exclude: ["LICENSE", "COPYRIGHT", "VERSION", "COMMIT"]),
         .target(
             name: "RMMarks",
+            dependencies: ["CRMMarks"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
@@ -34,5 +37,6 @@ let package = Package(
             dependencies: ["RMMarks"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-    ]
+    ],
+    cLanguageStandard: .c2x
 )

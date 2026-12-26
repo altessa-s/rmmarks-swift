@@ -4,13 +4,14 @@ Where a mark falls on a page, and what stands under it.
 
 A vocabulary and one rule: a box in fractions of a page, a word with a place, a
 marker's band, the strip that band is cut into, and the rule for saying which
-words a band covers. No engine, no drawing, no files. No dependencies.
+words a band covers. No engine, no drawing, no files.
 
-A standalone Swift package. Consumers link either the sources or the
-`RMMarks.xcframework` a release attaches. For other platforms there is
-**[rmmarks-lib](https://github.com/altessa-s/rmmarks-lib)**, the same rules as a
-portable C23 library: given the same bands and words, the two answer with the
-same passages, readings and blocks.
+RMMarks is a Swift binding to
+[rmmarks-lib v1.1.4](https://github.com/altessa-s/rmmarks-lib/tree/v1.1.4): the
+value types are Swift, and the rule runs in the vendored C23 library, so Swift
+and every other rmmarks-lib consumer answer with the same passages, readings
+and blocks. Consumers build the sources through SwiftPM or link the
+`RMMarks.xcframework` a release attaches.
 
 Part of **[Slate Drive](https://slatedrive.app)** ([repository](https://github.com/altessa-s/slatedrive)), the macOS app that shows a reMarkable library in Finder.
 
@@ -28,12 +29,20 @@ nothing that can fail.
 
 ## Dependencies
 
-None: not a package, and not Foundation either. `Sources/` has no `import`
-line. Trimming the blank off a passage is written out in `MarkedText` rather
-than borrowed from a framework.
+No package and not Foundation. SwiftPM compiles the pinned rmmarks-lib sources
+in `Sources/CRMMarks` with the package's `.c2x` setting; the `RMMarks` target
+imports that module internally, so it is not part of the public interface.
+
+To refresh the vendored library, run
+`Scripts/update-clib.sh ../rmmarks-lib v1.1.4` with the tag to vendor. The
+script replaces the whole target and records the upstream revision in
+`VERSION` and `COMMIT`. The upstream MIT licence and copyright notice ship with
+the sources.
 
 Nothing here throws. A box that means nothing overlaps nothing, and a band over
-blank paper answers with no passage.
+blank paper answers with no passage. rmmarks-lib refuses a call outright when
+any box in it has an edge, a width, a height or a middle that is not finite,
+and `MarkedText` then answers with nothing.
 
 ## What is in it
 
@@ -49,8 +58,8 @@ blank paper answers with no passage.
 | `MarkedPassage` | What stands under a band: the text, which band, where, the second reading where two disagree, and any further bands that came down on the same words. |
 | `MarkedText` | The rule. Given bands and recognised lines, it says which words each band covers — whole lines, single words, and the cases in between. `blocks` gathers what was marked line after line back into one box. |
 
-`MarkedText` is the only code here: it is the one thing that needs both
-vocabularies.
+`MarkedText` is the one thing that needs both vocabularies; its rule lives in
+rmmarks-lib.
 
 ## Using this package
 
@@ -78,7 +87,7 @@ Scripts/build-xcframework.sh                        # -> build/RMMarks.xcframewo
 ```
 
 `Package.swift` is the real project; `project.yml` beside it declares the same
-sources as a framework target, because archiving a SwiftPM library product
+Swift and C sources as a framework target, because archiving a SwiftPM library product
 leaves a bare `.o`. The script
 generates that project with XcodeGen, archives it for macOS (arm64 and
 x86_64), iOS (arm64) and the iOS Simulator (arm64 and x86_64), checks that each
@@ -126,7 +135,7 @@ tenth fails a test rather than passing quietly.
 
 ## See also
 
-- **[rmmarks-lib](https://github.com/altessa-s/rmmarks-lib)** — the same rules as a portable C23 library.
+- **[rmmarks-lib](https://github.com/altessa-s/rmmarks-lib)** — the portable C23 library this package binds.
 - **[rmlines-swift](https://github.com/altessa-s/rmlines-swift)** — the reMarkable `.rm` v6 page format in Swift; its highlights and highlighter strokes are what this package places.
 - **[rmlines-lib](https://github.com/altessa-s/rmlines-lib)** and **[rmlines-go](https://github.com/altessa-s/rmlines-go)** — the same page format for C23 and Go.
 - **[rmdoc-swift](https://github.com/altessa-s/rmdoc-swift)** — the `.rmdoc` container a document and its pages travel in.
