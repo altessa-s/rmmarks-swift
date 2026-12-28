@@ -45,8 +45,14 @@ targets:
     supportedDestinations: [macOS, iOS]
     sources:
       - path: Sources/RMMarks
+      # rmmarks-lib, compiled into the framework rather than linked beside it.
+      - path: Sources/CRMMarks/src
+        includes: ["*.c"]
     settings:
       base:
+        GCC_C_LANGUAGE_STANDARD: c2x
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/Sources/CRMMarks/include"
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CRMMarks/include"
         PRODUCT_NAME: RMMarks
         PRODUCT_MODULE_NAME: RMMarks
         # No bundle, no resources, nothing to load at runtime: the framework
