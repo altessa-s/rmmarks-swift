@@ -11,13 +11,10 @@ private let unit = PageBox(x0: 0, y0: 0, x1: 1, y1: 1)
 private let huge = Double(sign: .plus, exponent: 1023, significand: 1)
 
 /// Gives a band whose top lies below its bottom (0.51 over 0.49) and a full-page line, in the page and cut readings, and expects no passage.
-/// rmmarks-lib 1.1.4 still matches such a band through the vertical tolerance, so this is recorded as a known issue.
 @Test func invertedBandCannotMatchThroughVerticalTolerance() {
     let band = PageBox(x0: 0, y0: 0.51, x1: 1, y1: 0.49)
     let line = [PlacedText(text: "word", box: unit)]
-    withKnownIssue("rmmarks-lib matches an inverted band through the vertical tolerance") {
-        #expect(MarkedText.passages(bands: [band], lines: [line], alone: [0: [line]]).isEmpty)
-    }
+    #expect(MarkedText.passages(bands: [band], lines: [line], alone: [0: [line]]).isEmpty)
 }
 
 /// Puts a reversed-box word and a NaN-box word beside a valid one, in the page and cut readings, and expects the NaN box to refuse the whole call.
@@ -32,7 +29,6 @@ private let huge = Double(sign: .plus, exponent: 1023, significand: 1)
 }
 
 /// Passes strips with an inverted sheet or page frame and a line with an inverted word, and expects only the valid strip's band with the valid word.
-/// rmmarks-lib 1.1.4 keeps inverted strips and words, so this is recorded as a known issue.
 @Test func broughtIgnoresMalformedWordsAndStripFrames() {
     let inverted = PageBox(x0: 0.9, y0: 0, x1: 0.1, y1: 1)
     let line = [PlacedText(text: "word", box: unit)]
@@ -42,9 +38,7 @@ private let huge = Double(sign: .plus, exponent: 1023, significand: 1)
         MarkStrip(onPage: unit, inSheet: unit),
     ]
     let mixed = line + [PlacedText(text: "invalid", box: inverted)]
-    withKnownIssue("rmmarks-lib keeps inverted strip frames and word boxes") {
-        #expect(MarkedText.brought([mixed], through: strips, under: [4, 5, 6]) == [6: [line]])
-    }
+    #expect(MarkedText.brought([mixed], through: strips, under: [4, 5, 6]) == [6: [line]])
 }
 
 /// Passes the unit box and one with an infinite edge, and expects the infinite box to refuse the whole call.

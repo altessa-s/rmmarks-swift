@@ -7,7 +7,7 @@ marker's band, the strip that band is cut into, and the rule for saying which
 words a band covers. No engine, no drawing, no files.
 
 RMMarks is a Swift binding to
-[rmmarks-lib v1.1.4](https://github.com/altessa-s/rmmarks-lib/tree/v1.1.4): the
+[rmmarks-lib v1.1.5](https://github.com/altessa-s/rmmarks-lib/tree/v1.1.5): the
 value types are Swift, and the rule runs in the vendored C23 library, so Swift
 and every other rmmarks-lib consumer answer with the same passages, readings
 and blocks. Consumers build the sources through SwiftPM or link the
@@ -34,7 +34,7 @@ in `Sources/CRMMarks` with the package's `.c2x` setting; the `RMMarks` target
 imports that module internally, so it is not part of the public interface.
 
 To refresh the vendored library, run
-`Scripts/update-clib.sh ../rmmarks-lib v1.1.4` with the tag to vendor. The
+`Scripts/update-clib.sh ../rmmarks-lib v1.1.5` with the tag to vendor. The
 script replaces the whole target and records the upstream revision in
 `VERSION` and `COMMIT`. The upstream MIT licence and copyright notice ship with
 the sources.
